@@ -1,0 +1,57 @@
+package com.socialapp.user_service.service;
+
+import com.socialapp.user_service.dto.CreateProfileRequest;
+import com.socialapp.user_service.dto.ProfileResponse;
+import com.socialapp.user_service.entity.Profile;
+import com.socialapp.user_service.repository.FollowRepository;
+import com.socialapp.user_service.repository.ProfileRepository;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ProfileService {
+
+    private final ProfileRepository profileRepository;
+    private final FollowRepository followRepository;
+
+    public ProfileService(ProfileRepository profileRepository, FollowRepository followRepository) {
+        this.profileRepository = profileRepository;
+        this.followRepository = followRepository;
+    }
+
+    public ProfileResponse createProfile(CreateProfileRequest request) {
+        if (profileRepository.existsByUsername(request.getUsername())) {
+            throw new IllegalArgumentException("Username already taken");
+        }
+        Profile profile = new Profile();
+        profile.setAuthUserId(request.getAuthUserId());
+        profile.setUsername(request.getUsername());
+        profile.setBio(request.getBio());
+        profileRepository.save(profile);
+
+        return toResponse(profile);
+    }
+
+    public ProfileResponse getByAuthUserId(Long authUserId) {
+        Profile profile = profileRepository.findByAuthUserId(authUserId)
+                .orElseThrow(() -> new IllegalArgumentException("Profile not found"));
+        return toResponse(profile);
+    }
+
+    public ProfileResponse getByUsername(String username) {
+        Profile profile = profileRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("Profile not found"));
+        return toResponse(profile);
+    }
+
+    private ProfileResponse toResponse(Profile profile) {
+        ProfileResponse response = new ProfileResponse();
+        response.setId(profile.getId());
+        response.setAuthUserId(profile.getAuthUserId());
+        response.setUsername(profile.getUsername());
+        response.setBio(profile.getBio());
+        response.setAvatarUrl(profile.getAvatarUrl());
+        response.setFollowerCount(followRepository.countByFolloweeId(profile.getAuthUserId()));
+        response.setFollowingCount(followRepository.countByFollowerId(profile.getAuthUserId()));
+        return response;
+    }
+}

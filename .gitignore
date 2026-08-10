@@ -1,0 +1,13 @@
+# Maven build output - every service has one of these, none should be committed
+**/target/
+
+# IntelliJ project files
+**/.idea/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

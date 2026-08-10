@@ -1,0 +1,59 @@
+package com.socialapp.notification_service.listener;
+
+import com.socialapp.notification_service.config.RabbitMQConfig;
+import com.socialapp.notification_service.entity.Notification;
+import com.socialapp.notification_service.event.CommentAddedEvent;
+import com.socialapp.notification_service.event.PostLikedEvent;
+import com.socialapp.notification_service.event.UserFollowedEvent;
+import com.socialapp.notification_service.repository.NotificationRepository;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.stereotype.Component;
+
+@Component
+public class EventListener {
+
+    private final NotificationRepository notificationRepository;
+
+    public EventListener(NotificationRepository notificationRepository) {
+        this.notificationRepository = notificationRepository;
+    }
+
+    @RabbitListener(queues = RabbitMQConfig.POST_LIKED_QUEUE)
+    public void handlePostLiked(PostLikedEvent event) {
+        System.out.println(">>> Received PostLikedEvent, authorId=" + event.getAuthorId());
+        if (event.getAuthorId() != null && !event.getAuthorId().equals(event.getLikedByUserId())) {
+            save(event.getAuthorId(), event.getLikedByUserId(), "POST_LIKED", event.getPostId(), "Someone liked your post");
+            System.out.println(">>> Notification saved");
+        } else {
+            System.out.println(">>> Skipped - authorId null or same as liker");
+        }
+    }
+
+    @RabbitListener(queues = RabbitMQConfig.COMMENT_ADDED_QUEUE)
+    public void handleCommentAdded(CommentAddedEvent event) {
+        System.out.println(">>> Received CommentAddedEvent, authorId=" + event.getAuthorId());
+        if (event.getAuthorId() != null && !event.getAuthorId().equals(event.getCommentedByUserId())) {
+            save(event.getAuthorId(), event.getCommentedByUserId(), "COMMENT_ADDED", event.getPostId(), "Someone commented on your post");
+            System.out.println(">>> Notification saved");
+        } else {
+            System.out.println(">>> Skipped - authorId null or same as commenter");
+        }
+    }
+
+    @RabbitListener(queues = RabbitMQConfig.USER_FOLLOWED_QUEUE)
+    public void handleUserFollowed(UserFollowedEvent event) {
+        System.out.println(">>> Received UserFollowedEvent");
+        save(event.getFolloweeId(), event.getFollowerId(), "USER_FOLLOWED", null, "You have a new follower");
+        System.out.println(">>> Notification saved");
+    }
+
+    private void save(Long recipientId, Long actorId, String type, Long referenceId, String message) {
+        Notification notification = new Notification();
+        notification.setRecipientId(recipientId);
+        notification.setActorId(actorId);
+        notification.setType(type);
+        notification.setReferenceId(referenceId);
+        notification.setMessage(message);
+        notificationRepository.save(notification);
+    }
+}
