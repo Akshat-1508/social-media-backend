@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 
 @Component
 public class JwtUtil {
@@ -16,12 +17,9 @@ public class JwtUtil {
     private String secret;
 
     private SecretKey getSigningKey() {
-        return Keys.hmacShaKeyFor(secret.getBytes());
+        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Returns the claims if the token is valid, or throws if it's not.
-    // The Gateway only ever needs to READ a token, never create one -
-    // that's Auth Service's job.
     public Claims validateAndExtractClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())

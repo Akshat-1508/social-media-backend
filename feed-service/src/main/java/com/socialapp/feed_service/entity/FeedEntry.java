@@ -6,7 +6,10 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "feed_entries",
-        indexes = @Index(name = "idx_owner_score", columnList = "ownerUserId, score DESC, id DESC")
+        indexes = {
+                @Index(name = "idx_owner_score", columnList = "ownerUserId, score DESC, id DESC"),
+                @Index(name = "idx_feed_post_id", columnList = "postId")
+        }
 )
 public class FeedEntry {
 

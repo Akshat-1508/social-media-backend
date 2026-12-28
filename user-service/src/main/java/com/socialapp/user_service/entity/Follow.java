@@ -6,7 +6,10 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 @Entity
-@Table(name = "follows")
+@Table(
+        name = "follows",
+        indexes = @Index(name = "idx_follows_followee", columnList = "followeeId")
+)
 @IdClass(Follow.FollowId.class)
 public class Follow {
 

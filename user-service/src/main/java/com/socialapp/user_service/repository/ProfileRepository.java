@@ -8,4 +8,5 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
     Optional<Profile> findByAuthUserId(Long authUserId);
     Optional<Profile> findByUsername(String username);
     boolean existsByUsername(String username);
+    boolean existsByAuthUserId(Long authUserId);
 }

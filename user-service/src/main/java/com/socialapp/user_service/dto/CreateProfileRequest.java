@@ -1,10 +1,9 @@
 package com.socialapp.user_service.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
 public class CreateProfileRequest {
-    @NotNull
+    // Optional: if provided, must match the authenticated X-User-Id header
     private Long authUserId;
 
     @NotBlank

@@ -5,7 +5,10 @@ import com.socialapp.user_service.dto.ProfileResponse;
 import com.socialapp.user_service.entity.Profile;
 import com.socialapp.user_service.repository.FollowRepository;
 import com.socialapp.user_service.repository.ProfileRepository;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ProfileService {
@@ -19,27 +22,35 @@ public class ProfileService {
     }
 
     public ProfileResponse createProfile(CreateProfileRequest request) {
-        if (profileRepository.existsByUsername(request.getUsername())) {
-            throw new IllegalArgumentException("Username already taken");
+        if (profileRepository.existsByAuthUserId(request.getAuthUserId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Profile already exists for this user");
+        }
+        String username = request.getUsername().trim();
+        if (profileRepository.existsByUsername(username)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already taken");
         }
         Profile profile = new Profile();
         profile.setAuthUserId(request.getAuthUserId());
-        profile.setUsername(request.getUsername());
+        profile.setUsername(username);
         profile.setBio(request.getBio());
-        profileRepository.save(profile);
+        try {
+            profileRepository.save(profile);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Profile or username already exists");
+        }
 
         return toResponse(profile);
     }
 
     public ProfileResponse getByAuthUserId(Long authUserId) {
         Profile profile = profileRepository.findByAuthUserId(authUserId)
-                .orElseThrow(() -> new IllegalArgumentException("Profile not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
         return toResponse(profile);
     }
 
     public ProfileResponse getByUsername(String username) {
         Profile profile = profileRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("Profile not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Profile not found"));
         return toResponse(profile);
     }
 

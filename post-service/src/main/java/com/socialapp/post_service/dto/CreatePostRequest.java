@@ -1,11 +1,10 @@
 package com.socialapp.post_service.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public class CreatePostRequest {
-    @NotNull
+    // Optional: if provided, must match the authenticated X-User-Id header
     private Long authorId;
 
     @NotBlank

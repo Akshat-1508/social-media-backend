@@ -4,6 +4,8 @@ import com.socialapp.feed_service.dto.FeedItemResponse;
 import com.socialapp.feed_service.dto.FeedPageResponse;
 import com.socialapp.feed_service.entity.FeedEntry;
 import com.socialapp.feed_service.repository.FeedEntryRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -15,34 +17,36 @@ import java.util.concurrent.TimeUnit;
 @Service
 public class FeedService {
 
+    private static final Logger log = LoggerFactory.getLogger(FeedService.class);
     private static final int PAGE_SIZE = 10;
     private static final long CACHE_TTL_MINUTES = 2;
 
     private final FeedEntryRepository feedEntryRepository;
     private final CursorUtil cursorUtil;
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final RedisTemplate<String, FeedPageResponse> feedRedisTemplate;
 
-    public FeedService(FeedEntryRepository feedEntryRepository, CursorUtil cursorUtil, RedisTemplate<String, Object> redisTemplate) {
+    public FeedService(FeedEntryRepository feedEntryRepository,
+                       CursorUtil cursorUtil,
+                       RedisTemplate<String, FeedPageResponse> feedRedisTemplate) {
         this.feedEntryRepository = feedEntryRepository;
         this.cursorUtil = cursorUtil;
-        this.redisTemplate = redisTemplate;
+        this.feedRedisTemplate = feedRedisTemplate;
     }
 
     public FeedPageResponse getFeed(Long ownerUserId, String cursor) {
         boolean isFirstPage = (cursor == null || cursor.isBlank());
-        String cacheKey = "feed:" + ownerUserId + ":first";
+        String cacheKey = firstPageCacheKey(ownerUserId);
 
         if (isFirstPage) {
             try {
-                FeedPageResponse cached = (FeedPageResponse) redisTemplate.opsForValue().get(cacheKey);
+                FeedPageResponse cached = feedRedisTemplate.opsForValue().get(cacheKey);
                 if (cached != null) {
-                    System.out.println(">>> Cache HIT for user " + ownerUserId);
+                    log.debug("Feed cache HIT for userId={}", ownerUserId);
                     return cached;
                 }
-                System.out.println(">>> Cache MISS for user " + ownerUserId);
+                log.debug("Feed cache MISS for userId={}", ownerUserId);
             } catch (Exception e) {
-                System.out.println(">>> FAILED to read cache: " + e.getClass().getSimpleName() + " - " + e.getMessage());
-                e.printStackTrace();
+                log.warn("Failed to read feed cache for userId={}: {}", ownerUserId, e.getMessage());
             }
         }
 
@@ -50,15 +54,18 @@ public class FeedService {
 
         if (isFirstPage) {
             try {
-                redisTemplate.opsForValue().set(cacheKey, response, CACHE_TTL_MINUTES, TimeUnit.MINUTES);
-                System.out.println(">>> Cached feed for key: " + cacheKey);
+                feedRedisTemplate.opsForValue().set(cacheKey, response, CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+                log.debug("Cached first feed page for key={}", cacheKey);
             } catch (Exception e) {
-                System.out.println(">>> FAILED to write cache: " + e.getClass().getSimpleName() + " - " + e.getMessage());
-                e.printStackTrace();
+                log.warn("Failed to write feed cache for userId={}: {}", ownerUserId, e.getMessage());
             }
         }
 
         return response;
+    }
+
+    public static String firstPageCacheKey(Long ownerUserId) {
+        return "feed:" + ownerUserId + ":first";
     }
 
     private FeedPageResponse buildFeedFromDatabase(Long ownerUserId, String cursor) {
@@ -68,8 +75,8 @@ public class FeedService {
         if (cursor == null || cursor.isBlank()) {
             entries = feedEntryRepository.findFirstPage(ownerUserId, pageable);
         } else {
-            double[] decoded = cursorUtil.decode(cursor);
-            entries = feedEntryRepository.findNextPage(ownerUserId, decoded[0], (long) decoded[1], pageable);
+            CursorUtil.Cursor decoded = cursorUtil.decode(cursor);
+            entries = feedEntryRepository.findNextPage(ownerUserId, decoded.score(), decoded.id(), pageable);
         }
 
         boolean hasMore = entries.size() > PAGE_SIZE;

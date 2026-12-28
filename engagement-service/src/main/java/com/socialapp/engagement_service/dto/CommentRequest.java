@@ -7,8 +7,10 @@ import jakarta.validation.constraints.Size;
 public class CommentRequest {
     @NotNull
     private Long postId;
-    @NotNull
+
+    // Optional: if provided, must match the authenticated X-User-Id header
     private Long userId;
+
     @NotBlank
     @Size(max = 1000)
     private String content;
