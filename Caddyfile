@@ -1,0 +1,12 @@
+# Replace APP_DOMAIN and API_DOMAIN in your .env file.
+# Caddy automatically provisions and renews free HTTPS (Let's Encrypt) certificates.
+
+{$APP_DOMAIN} {
+	encode gzip
+	reverse_proxy frontend:80
+}
+
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy api-gateway:8080
+}
