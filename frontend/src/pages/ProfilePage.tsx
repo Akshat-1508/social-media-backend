@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserCheck, UserPlus } from 'lucide-react';
 import { followApi, postApi, profileApi } from '../api/endpoints';
 import { getErrorMessage } from '../api/client';
 import { PostCard } from '../components/PostCard';
@@ -64,12 +63,12 @@ export function ProfilePage() {
   });
 
   if (profileLoading) {
-    return <div className="h-44 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50" />;
+    return <div className="h-44 animate-pulse border border-[#E2E2DD] bg-white/70" />;
   }
 
   if (profileError || !profile) {
     return (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
+      <div className="border border-[#B8431F] bg-[#B8431F]/8 p-6 text-sm text-[#B8431F]">
         {profileError ? getErrorMessage(profileError) : 'Profile not found'}
       </div>
     );
@@ -77,15 +76,20 @@ export function ProfilePage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+      <section className="border border-[#0F0F0F] bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-2xl font-bold text-white">
+            <div className="flex h-16 w-16 items-center justify-center bg-[#0F0F0F] text-2xl font-bold text-white">
               {profile.username.slice(0, 1).toUpperCase()}
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white">@{profile.username}</h1>
-              {profile.bio && <p className="mt-1 text-sm text-slate-300">{profile.bio}</p>}
+              <p className="font-mono-num text-[11px] uppercase tracking-wider text-[#686864]">
+                Profile
+              </p>
+              <h1 className="text-2xl font-semibold tracking-[-0.02em] text-[#0F0F0F]">
+                @{profile.username}
+              </h1>
+              {profile.bio && <p className="mt-1 text-sm text-[#686864]">{profile.bio}</p>}
             </div>
           </div>
 
@@ -94,50 +98,57 @@ export function ProfilePage() {
               type="button"
               disabled={followMutation.isPending}
               onClick={() => followMutation.mutate(!isFollowing)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`px-5 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors ${
                 isFollowing
-                  ? 'border border-slate-700 bg-slate-800 text-slate-200 hover:border-rose-500/50 hover:text-rose-300'
-                  : 'bg-indigo-600 text-white hover:bg-indigo-500'
+                  ? 'border border-[#0F0F0F] bg-white text-[#0F0F0F] hover:border-[#B8431F] hover:text-[#B8431F]'
+                  : 'bg-[#0F0F0F] text-white hover:bg-[#B8431F]'
               }`}
             >
-              {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
-              <span>{isFollowing ? 'Following' : 'Follow'}</span>
+              {isFollowing ? 'Following' : 'Follow +'}
             </button>
           )}
         </div>
 
-        {actionError && <p className="mt-3 text-xs text-rose-400">{actionError}</p>}
+        {actionError && <p className="mt-3 text-xs font-medium text-[#B8431F]">{actionError}</p>}
 
-        <div className="mt-5 flex gap-6 border-t border-slate-800/80 pt-4 text-sm">
+        <div className="mt-6 grid grid-cols-3 border-t border-[#E2E2DD] pt-4 text-sm">
           <div>
-            <span className="font-bold text-white">{profile.followerCount}</span>{' '}
-            <span className="text-slate-400">Followers</span>
+            <p className="font-mono-num text-lg font-semibold text-[#0F0F0F]">
+              {profile.followerCount}
+            </p>
+            <p className="text-xs uppercase tracking-wider text-[#686864]">Followers</p>
           </div>
           <div>
-            <span className="font-bold text-white">{profile.followingCount}</span>{' '}
-            <span className="text-slate-400">Following</span>
+            <p className="font-mono-num text-lg font-semibold text-[#0F0F0F]">
+              {profile.followingCount}
+            </p>
+            <p className="text-xs uppercase tracking-wider text-[#686864]">Following</p>
           </div>
           <div>
-            <span className="font-bold text-white">{postsPage?.totalElements ?? 0}</span>{' '}
-            <span className="text-slate-400">Posts</span>
+            <p className="font-mono-num text-lg font-semibold text-[#0F0F0F]">
+              {postsPage?.totalElements ?? 0}
+            </p>
+            <p className="text-xs uppercase tracking-wider text-[#686864]">Posts</p>
           </div>
         </div>
       </section>
 
       <section className="space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Posts</h2>
+        <h2 className="border-b border-[#E2E2DD] pb-2 text-xs font-semibold uppercase tracking-wider text-[#686864]">
+          Published Posts
+        </h2>
 
         {postsLoading && (
-          <div className="h-32 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50" />
+          <div className="h-32 animate-pulse border border-[#E2E2DD] bg-white/70" />
         )}
 
         {!postsLoading && postsPage?.content.length === 0 && (
-          <p className="rounded-2xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
+          <p className="border border-[#E2E2DD] bg-white p-8 text-center text-sm text-[#686864]">
             No posts yet.
           </p>
         )}
 
-        {postsPage?.content.map((post) => (
+        {postsPage?.content.map((post, idx) => (
           <PostCard
             key={post.id}
             postId={post.id}
@@ -145,6 +156,7 @@ export function ProfilePage() {
             content={post.content}
             mediaUrl={post.mediaUrl}
             createdAt={post.createdAt}
+            indexNumber={idx + 1}
           />
         ))}
 
@@ -154,18 +166,18 @@ export function ProfilePage() {
               type="button"
               disabled={postsPage.first}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40"
+              className="border border-[#E2E2DD] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] disabled:opacity-40"
             >
               Previous
             </button>
-            <span className="text-xs text-slate-400">
-              Page {postsPage.number + 1} of {postsPage.totalPages}
+            <span className="font-mono-num text-xs text-[#686864]">
+              Page {postsPage.number + 1} / {postsPage.totalPages}
             </span>
             <button
               type="button"
               disabled={postsPage.last}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40"
+              className="border border-[#E2E2DD] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] disabled:opacity-40"
             >
               Next
             </button>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Send } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { engagementApi, postApi } from '../api/endpoints';
 import { getErrorMessage } from '../api/client';
 import { AuthorBadge } from '../components/AuthorBadge';
@@ -44,24 +44,24 @@ export function PostDetailPage() {
   });
 
   if (postLoading) {
-    return <div className="h-44 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/50" />;
+    return <div className="h-44 animate-pulse border border-[#E2E2DD] bg-white/70" />;
   }
 
   if (postError || !post) {
     return (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300">
+      <div className="border border-[#B8431F] bg-[#B8431F]/8 p-6 text-sm text-[#B8431F]">
         {postError ? getErrorMessage(postError) : 'Post not found'}
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Link
         to="/"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 hover:text-slate-200"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#686864] hover:text-[#0F0F0F]"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft className="h-3.5 w-3.5" />
         <span>Back to feed</span>
       </Link>
 
@@ -78,7 +78,7 @@ export function PostDetailPage() {
           e.preventDefault();
           if (commentText.trim()) addCommentMutation.mutate();
         }}
-        className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4"
+        className="border border-[#0F0F0F] bg-white p-4"
       >
         <div className="flex gap-2.5">
           <input
@@ -86,43 +86,39 @@ export function PostDetailPage() {
             value={commentText}
             onChange={(e) => setCommentText(e.target.value)}
             maxLength={1000}
-            placeholder="Write a comment..."
-            className="flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            placeholder="Add a comment..."
+            className="flex-1 border border-[#E2E2DD] bg-[#F6F6F4] px-3.5 py-2 text-sm text-[#0F0F0F] placeholder-[#9B9B94] focus:border-[#0F0F0F] focus:bg-white focus:outline-none"
           />
           <button
             type="submit"
             disabled={!commentText.trim() || addCommentMutation.isPending}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 transition-colors"
+            className="bg-[#0F0F0F] px-5 py-2 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#B8431F] disabled:opacity-40 transition-colors"
           >
-            <Send className="h-3.5 w-3.5" />
-            <span>Reply</span>
+            Reply →
           </button>
         </div>
-        {commentError && <p className="mt-2 text-xs text-rose-400">{commentError}</p>}
+        {commentError && <p className="mt-2 text-xs font-medium text-[#B8431F]">{commentError}</p>}
       </form>
 
       <section className="space-y-3">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <h3 className="border-b border-[#E2E2DD] pb-2 text-xs font-semibold uppercase tracking-wider text-[#686864]">
           Comments ({commentsPage?.totalElements ?? 0})
         </h3>
 
         {commentsLoading && (
-          <div className="h-24 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/40" />
+          <div className="h-24 animate-pulse border border-[#E2E2DD] bg-white/70" />
         )}
 
         {!commentsLoading && commentsPage?.content.length === 0 && (
-          <p className="rounded-2xl border border-slate-800 bg-slate-900/40 p-6 text-center text-xs text-slate-400">
-            No comments yet. Be the first to reply!
+          <p className="border border-[#E2E2DD] bg-white p-6 text-center text-xs text-[#686864]">
+            No comments yet.
           </p>
         )}
 
         {commentsPage?.content.map((comment) => (
-          <div
-            key={comment.id}
-            className="rounded-2xl border border-slate-800/80 bg-slate-900/50 p-4"
-          >
+          <div key={comment.id} className="border border-[#E2E2DD] bg-white p-4">
             <AuthorBadge authorId={comment.userId} subtitle={formatRelativeTime(comment.createdAt)} />
-            <p className="mt-2.5 whitespace-pre-wrap text-sm text-slate-200">{comment.content}</p>
+            <p className="mt-3 whitespace-pre-wrap text-sm text-[#0F0F0F]">{comment.content}</p>
           </div>
         ))}
 
@@ -132,18 +128,18 @@ export function PostDetailPage() {
               type="button"
               disabled={commentsPage.first}
               onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40"
+              className="border border-[#E2E2DD] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] disabled:opacity-40"
             >
               Previous
             </button>
-            <span className="text-xs text-slate-400">
-              Page {commentsPage.number + 1} of {commentsPage.totalPages}
+            <span className="font-mono-num text-xs text-[#686864]">
+              Page {commentsPage.number + 1} / {commentsPage.totalPages}
             </span>
             <button
               type="button"
               disabled={commentsPage.last}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded-lg border border-slate-800 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40"
+              className="border border-[#E2E2DD] bg-white px-3 py-1.5 text-xs text-[#0F0F0F] disabled:opacity-40"
             >
               Next
             </button>

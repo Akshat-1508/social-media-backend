@@ -73,3 +73,8 @@ eureka:
 jwt:
   # Always override JWT_SECRET via environment variable outside local development
   secret: ${JWT_SECRET:local-dev-only-secret-change-in-production-min-32-chars}
+
+rate-limit:
+  authenticated-capacity: ${RATE_LIMIT_AUTH_CAPACITY:120}
+  anonymous-capacity: ${RATE_LIMIT_ANON_CAPACITY:30}
+  refill-minutes: ${RATE_LIMIT_REFILL_MINUTES:1}

@@ -21,14 +21,14 @@ export function AuthorBadge({ authorId, subtitle }: AuthorBadgeProps) {
 
   return (
     <Link to={profileLink} className="group flex items-center gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-semibold text-white shadow-sm">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#0F0F0F] bg-[#0F0F0F] text-xs font-semibold text-white group-hover:bg-[#B8431F] group-hover:border-[#B8431F] transition-colors">
         {initial}
       </div>
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-slate-100 group-hover:text-indigo-400 transition-colors">
+        <p className="truncate text-sm font-semibold tracking-tight text-[#0F0F0F] group-hover:text-[#B8431F] transition-colors">
           @{displayName}
         </p>
-        {subtitle && <p className="text-xs text-slate-400">{subtitle}</p>}
+        {subtitle && <p className="font-mono-num text-[11px] text-[#686864]">{subtitle}</p>}
       </div>
     </Link>
   );

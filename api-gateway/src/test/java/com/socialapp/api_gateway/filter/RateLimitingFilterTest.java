@@ -7,6 +7,7 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,14 +18,15 @@ class RateLimitingFilterTest {
 
     @BeforeEach
     void setUp() {
-        filter = new RateLimitingFilter();
+        // Long refill window prevents time-based flaky refills during slow CI runs
+        filter = new RateLimitingFilter(120, 30, Duration.ofHours(1));
     }
 
     @Test
-    void filter_allows20RequestsPerUserThenReturns429() {
+    void filter_allows120AuthenticatedRequestsThenReturns429() {
         AtomicInteger passed = new AtomicInteger();
 
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 120; i++) {
             MockServerWebExchange exchange = MockServerWebExchange.from(
                     MockServerHttpRequest.get("/post-service/api/posts/1")
                             .header("X-User-Id", "10")
@@ -47,13 +49,38 @@ class RateLimitingFilterTest {
             return Mono.empty();
         }).block();
 
-        assertEquals(20, passed.get());
+        assertEquals(120, passed.get());
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getResponse().getStatusCode());
+        assertNotNull(blocked.getResponse().getHeaders().getFirst("Retry-After"));
+    }
+
+    @Test
+    void filter_allows30AnonymousRequestsThenReturns429() {
+        AtomicInteger passed = new AtomicInteger();
+
+        for (int i = 0; i < 30; i++) {
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.post("/auth-service/api/auth/login").build()
+            );
+            filter.filter(exchange, ex -> {
+                passed.incrementAndGet();
+                return Mono.empty();
+            }).block();
+            assertNull(exchange.getResponse().getStatusCode());
+        }
+
+        MockServerWebExchange blocked = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/auth-service/api/auth/login").build()
+        );
+        filter.filter(blocked, ex -> Mono.empty()).block();
+
+        assertEquals(30, passed.get());
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getResponse().getStatusCode());
     }
 
     @Test
     void filter_tracksDifferentUsersIndependently() {
-        for (int i = 0; i < 20; i++) {
+        for (int i = 0; i < 120; i++) {
             MockServerWebExchange user1 = MockServerWebExchange.from(
                     MockServerHttpRequest.get("/post-service/api/posts/1")
                             .header("X-User-Id", "1")
@@ -80,7 +107,7 @@ class RateLimitingFilterTest {
     @Test
     void filter_skipsRateLimitForOptionsPreflight() {
         AtomicInteger passed = new AtomicInteger();
-        for (int i = 0; i < 25; i++) {
+        for (int i = 0; i < 150; i++) {
             MockServerWebExchange exchange = MockServerWebExchange.from(
                     MockServerHttpRequest.options("/post-service/api/posts")
                             .header("X-User-Id", "55")
@@ -91,6 +118,6 @@ class RateLimitingFilterTest {
                 return Mono.empty();
             }).block();
         }
-        assertEquals(25, passed.get());
+        assertEquals(150, passed.get());
     }
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Bell, Home, LogOut, Search, User } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function Layout() {
@@ -16,66 +16,67 @@ export function Layout() {
     navigate(`/profile/${encodeURIComponent(trimmed)}`);
   };
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
-      isActive
-        ? 'bg-indigo-600/20 text-indigo-300'
-        : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
+  const navClass = ({ isActive }: { isActive: boolean }) =>
+    `text-xs font-medium tracking-wide transition-colors ${
+      isActive ? 'text-[#0F0F0F] underline underline-offset-4' : 'text-[#686864] hover:text-[#0F0F0F]'
     }`;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-white">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-black">
-              P
-            </span>
-            <span>Pulse</span>
+    <div className="min-h-screen bg-[#F6F6F4] text-[#0F0F0F] flex flex-col">
+      <header className="sticky top-0 z-30 border-b border-[#E2E2DD] bg-[#F6F6F4]/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-3.5">
+          <Link to="/" className="text-base font-bold tracking-[-0.03em] text-[#0F0F0F]">
+            Pulse®
           </Link>
 
           <form onSubmit={handleSearch} className="hidden sm:flex flex-1 max-w-xs relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#686864]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Find @username..."
-              className="w-full rounded-xl border border-slate-800 bg-slate-900 py-1.5 pl-9 pr-3 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+              placeholder="Find @username"
+              className="w-full border border-[#D4D4CE] bg-white py-1.5 pl-8 pr-3 text-xs text-[#0F0F0F] placeholder-[#9B9B94] focus:border-[#0F0F0F] focus:outline-none"
             />
           </form>
 
-          <nav className="flex items-center gap-1.5">
-            <NavLink to="/" end className={navLinkClass}>
-              <Home className="h-4 w-4" />
-              <span className="hidden sm:inline">Feed</span>
+          <nav className="flex items-center gap-2.5">
+            <NavLink to="/" end className={navClass}>
+              Feed
             </NavLink>
-            <NavLink to="/notifications" className={navLinkClass}>
-              <Bell className="h-4 w-4" />
-              <span className="hidden sm:inline">Notifications</span>
+            <span className="text-xs text-[#C6C6C0]">/</span>
+            <NavLink to="/notifications" className={navClass}>
+              Notifications
             </NavLink>
             {profile && (
-              <NavLink to={`/profile/${encodeURIComponent(profile.username)}`} className={navLinkClass}>
-                <User className="h-4 w-4" />
-                <span className="hidden sm:inline">@{profile.username}</span>
-              </NavLink>
+              <>
+                <span className="text-xs text-[#C6C6C0]">/</span>
+                <NavLink to={`/profile/${encodeURIComponent(profile.username)}`} className={navClass}>
+                  @{profile.username}
+                </NavLink>
+              </>
             )}
             <button
               type="button"
               onClick={logout}
-              title="Sign out"
-              className="ml-1 flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition-colors"
+              className="ml-2 bg-[#0F0F0F] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white hover:bg-[#B8431F] transition-colors"
             >
-              <LogOut className="h-4 w-4" />
-              <span className="hidden md:inline">Logout</span>
+              Sign Out
             </button>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl px-4 py-6">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-8">
         <Outlet />
       </main>
+
+      <footer className="border-t border-[#E2E2DD] bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4 text-xs text-[#686864]">
+          <span>Pulse® — Independent Social</span>
+          <span className="font-mono-num">Spring Microservices • 2026</span>
+        </div>
+      </footer>
     </div>
   );
 }
