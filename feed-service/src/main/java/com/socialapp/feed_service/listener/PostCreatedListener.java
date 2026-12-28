@@ -15,7 +15,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Component
 public class PostCreatedListener {
@@ -45,25 +48,27 @@ public class PostCreatedListener {
                 "http://user-service/api/follows/followers/" + event.getAuthorId(), Long[].class
         );
 
-        if (followerIds == null || followerIds.length == 0) {
-            log.debug("No followers for authorId={}, skipping fan-out", event.getAuthorId());
-            return;
+        // Include the author so their own posts also appear in their feed
+        Set<Long> targetUserIds = new LinkedHashSet<>();
+        targetUserIds.add(event.getAuthorId());
+        if (followerIds != null) {
+            targetUserIds.addAll(Arrays.asList(followerIds));
         }
 
         double initialScore = scoringService.calculateScore(event.getCreatedAt(), 0, 0);
-        List<FeedEntry> entries = new ArrayList<>(followerIds.length);
-        List<String> keysToDelete = new ArrayList<>(followerIds.length);
+        List<FeedEntry> entries = new ArrayList<>(targetUserIds.size());
+        List<String> keysToDelete = new ArrayList<>(targetUserIds.size());
 
-        for (Long followerId : followerIds) {
+        for (Long targetUserId : targetUserIds) {
             FeedEntry entry = new FeedEntry();
-            entry.setOwnerUserId(followerId);
+            entry.setOwnerUserId(targetUserId);
             entry.setPostId(event.getPostId());
             entry.setAuthorId(event.getAuthorId());
             entry.setContent(event.getContent());
             entry.setScore(initialScore);
             entry.setPostCreatedAt(event.getCreatedAt());
             entries.add(entry);
-            keysToDelete.add(FeedService.firstPageCacheKey(followerId));
+            keysToDelete.add(FeedService.firstPageCacheKey(targetUserId));
         }
 
         feedEntryRepository.saveAll(entries);
@@ -73,6 +78,6 @@ public class PostCreatedListener {
             log.warn("Failed to invalidate feed caches for postId={}: {}", event.getPostId(), e.getMessage());
         }
 
-        log.info("Fanned out postId={} to {} followers", event.getPostId(), followerIds.length);
+        log.info("Fanned out postId={} to {} feeds", event.getPostId(), targetUserIds.size());
     }
 }

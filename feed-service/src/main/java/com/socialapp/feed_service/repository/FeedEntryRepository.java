@@ -32,5 +32,9 @@ public interface FeedEntryRepository extends JpaRepository<FeedEntry, Long> {
     @Query("UPDATE FeedEntry f SET f.score = f.score + :amount WHERE f.postId = :postId")
     int bumpScoreByPostId(@Param("postId") Long postId, @Param("amount") double amount);
 
+    boolean existsByOwnerUserIdAndPostId(Long ownerUserId, Long postId);
+
+    void deleteByOwnerUserIdAndAuthorId(Long ownerUserId, Long authorId);
+
     void deleteByPostId(Long postId);
 }

@@ -24,6 +24,8 @@ export function FeedPage() {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
     enabled: Boolean(user?.userId),
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const items = data?.pages.flatMap((page) => page.items) ?? [];

@@ -64,6 +64,9 @@ export function PostCard({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['like-count', postId] });
+      setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['feed'] });
+      }, 600);
     },
   });
 

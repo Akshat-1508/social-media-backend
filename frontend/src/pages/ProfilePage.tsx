@@ -52,6 +52,12 @@ export function ProfilePage() {
         void queryClient.invalidateQueries({ queryKey: ['profile', profile.username] });
         void queryClient.invalidateQueries({ queryKey: ['profile-by-auth', profile.authUserId] });
       }
+      if (user) {
+        // Give RabbitMQ a brief moment to backfill/clean feed entries, then refresh feed
+        setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: ['feed', user.userId] });
+        }, 600);
+      }
     },
     onError: (err) => setActionError(getErrorMessage(err)),
   });

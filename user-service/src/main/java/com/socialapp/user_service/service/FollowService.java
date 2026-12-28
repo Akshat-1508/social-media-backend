@@ -3,6 +3,7 @@ package com.socialapp.user_service.service;
 import com.socialapp.user_service.config.RabbitMQConfig;
 import com.socialapp.user_service.entity.Follow;
 import com.socialapp.user_service.event.UserFollowedEvent;
+import com.socialapp.user_service.event.UserUnfollowedEvent;
 import com.socialapp.user_service.repository.FollowRepository;
 import com.socialapp.user_service.repository.ProfileRepository;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -53,6 +54,10 @@ public class FollowService {
     @Transactional
     public void unfollow(Long followerId, Long followeeId) {
         followRepository.deleteByFollowerIdAndFolloweeId(followerId, followeeId);
+        rabbitTemplate.convertAndSend(
+                RabbitMQConfig.SOCIAL_EVENTS_EXCHANGE, "user.unfollowed",
+                new UserUnfollowedEvent(followerId, followeeId)
+        );
     }
 
     public List<Long> getFollowerIds(Long followeeId) {

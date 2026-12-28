@@ -17,6 +17,8 @@ public class RabbitMQConfig {
     public static final String FEED_POST_CREATED_QUEUE = "feed.post-created.queue";
     public static final String FEED_POST_LIKED_QUEUE = "feed.post-liked.queue";
     public static final String FEED_COMMENT_ADDED_QUEUE = "feed.comment-added.queue";
+    public static final String FEED_USER_FOLLOWED_QUEUE = "feed.user-followed.queue";
+    public static final String FEED_USER_UNFOLLOWED_QUEUE = "feed.user-unfollowed.queue";
 
     @Bean
     public TopicExchange socialEventsExchange() {
@@ -39,6 +41,16 @@ public class RabbitMQConfig {
     }
 
     @Bean
+    public Queue feedUserFollowedQueue() {
+        return new Queue(FEED_USER_FOLLOWED_QUEUE, true);
+    }
+
+    @Bean
+    public Queue feedUserUnfollowedQueue() {
+        return new Queue(FEED_USER_UNFOLLOWED_QUEUE, true);
+    }
+
+    @Bean
     public Binding bindPostCreated(Queue feedPostCreatedQueue, TopicExchange socialEventsExchange) {
         return BindingBuilder.bind(feedPostCreatedQueue).to(socialEventsExchange).with("post.created");
     }
@@ -51,6 +63,16 @@ public class RabbitMQConfig {
     @Bean
     public Binding bindCommentAdded(Queue feedCommentAddedQueue, TopicExchange socialEventsExchange) {
         return BindingBuilder.bind(feedCommentAddedQueue).to(socialEventsExchange).with("comment.added");
+    }
+
+    @Bean
+    public Binding bindUserFollowed(Queue feedUserFollowedQueue, TopicExchange socialEventsExchange) {
+        return BindingBuilder.bind(feedUserFollowedQueue).to(socialEventsExchange).with("user.followed");
+    }
+
+    @Bean
+    public Binding bindUserUnfollowed(Queue feedUserUnfollowedQueue, TopicExchange socialEventsExchange) {
+        return BindingBuilder.bind(feedUserUnfollowedQueue).to(socialEventsExchange).with("user.unfollowed");
     }
 
     @Bean

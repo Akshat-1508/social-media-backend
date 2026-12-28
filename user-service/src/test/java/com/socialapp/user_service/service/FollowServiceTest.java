@@ -3,6 +3,7 @@ package com.socialapp.user_service.service;
 import com.socialapp.user_service.config.RabbitMQConfig;
 import com.socialapp.user_service.entity.Follow;
 import com.socialapp.user_service.event.UserFollowedEvent;
+import com.socialapp.user_service.event.UserUnfollowedEvent;
 import com.socialapp.user_service.repository.FollowRepository;
 import com.socialapp.user_service.repository.ProfileRepository;
 import org.junit.jupiter.api.Test;
@@ -82,9 +83,17 @@ class FollowServiceTest {
     }
 
     @Test
-    void unfollow_deletesRelationship() {
+    void unfollow_deletesRelationshipAndPublishesEvent() {
         followService.unfollow(1L, 2L);
         verify(followRepository).deleteByFollowerIdAndFolloweeId(1L, 2L);
+        ArgumentCaptor<UserUnfollowedEvent> captor = ArgumentCaptor.forClass(UserUnfollowedEvent.class);
+        verify(rabbitTemplate).convertAndSend(
+                eq(RabbitMQConfig.SOCIAL_EVENTS_EXCHANGE),
+                eq("user.unfollowed"),
+                captor.capture()
+        );
+        assertEquals(1L, captor.getValue().getFollowerId());
+        assertEquals(2L, captor.getValue().getFolloweeId());
     }
 
     @Test
