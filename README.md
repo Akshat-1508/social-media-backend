@@ -1,457 +1,373 @@
-# Social Media Backend — Microservices Architecture
+# Pulse — Full-Stack Social Media Platform (Microservices)
 
-A production-style social media backend built with **Java, Spring Boot,
-and MySQL**, composed of 8 independently deployable microservices
-communicating through synchronous REST calls and asynchronous RabbitMQ
-events, with Redis caching, JWT authentication, and API Gateway rate
-limiting.
+A full-stack social media web app built from scratch with **Java 17, Spring Boot 4.1, React, TypeScript, MySQL, RabbitMQ, Redis, Docker, and Caddy**.
 
-This project was built to demonstrate real distributed-systems patterns —
-service discovery, event-driven architecture, fan-out feed generation,
-and cache invalidation — rather than a single monolithic CRUD app.
+It is designed around **8 independent backend microservices** plus a **Swiss/editorial React frontend**, deployed online on **Microsoft Azure**.
+
+---
+
+> ### ⚠️ Live Demo Status Notice
+> **Live Frontend:** https://app.20-244-23-105.sslip.io  
+> **Live API Gateway:** https://api.20-244-23-105.sslip.io
+>
+> **Important:** This project is hosted on **Microsoft Azure (for Students)**, which runs on limited free cloud credits. To keep costs low and make those credits last longer, the owner **sometimes explicitly shuts down (stops) the Azure VM** when the app is not actively being demoed.
+>
+> If the live link is temporarily unavailable, **it is not because of a bug or broken code** — the server has simply been paused intentionally to save credits. You can always run the entire stack locally using the steps below.
 
 ---
 
 ## Table of Contents
 
 - [Architecture Overview](#architecture-overview)
+- [How the Workflows Work](#how-the-workflows-work)
+- [Services Breakdown](#services-breakdown)
 - [Tech Stack](#tech-stack)
-- [Services](#services)
-- [Event-Driven Flow](#event-driven-flow)
-- [Database Design](#database-design)
-- [Getting Started](#getting-started)
-- [API Reference](#api-reference)
+- [Security & Reliability Highlights](#security--reliability-highlights)
+- [Journey: From Scratch to Production](#journey-from-scratch-to-production)
 - [Project Structure](#project-structure)
-- [Key Design Decisions & Trade-offs](#key-design-decisions--trade-offs)
-- [Known Limitations & Future Work](#known-limitations--future-work)
+- [API Reference](#api-reference)
+- [Testing](#testing)
+- [Run Locally](#run-locally)
+- [Deployment on Azure (Docker Compose + Caddy)](#deployment-on-azure-docker-compose--caddy)
 
 ---
 
 ## Architecture Overview
 
+Every box below runs as its own container inside Docker Compose. Only **Caddy** (ports `80` and `443`) is exposed to the internet — all backend services, databases, Redis, and RabbitMQ stay safely inside the private Docker network.
+
 ```mermaid
 graph TB
-    Client[React Frontend / Client]
-    Gateway[API Gateway :8080<br/>JWT Auth + Rate Limiting]
-    Discovery[Discovery Server :8761<br/>Eureka Service Registry]
+    User["Browser / User"]
+    Caddy["Caddy Reverse Proxy (:80 / :443)<br/>Automatic Free HTTPS"]
 
-    Auth[Auth Service :8081]
-    User[User Service :8082]
-    Post[Post Service :8083]
-    Engagement[Engagement Service :8084]
-    Notification[Notification Service :8085]
-    Feed[Feed Service :8086]
+    subgraph FrontendLayer["Frontend"]
+        FE["React + Vite + Tailwind<br/>Served by Nginx (:80)"]
+    end
 
-    AuthDB[(MySQL<br/>auth_service_db)]
-    UserDB[(MySQL<br/>user_service_db)]
-    PostDB[(MySQL<br/>post_service_db)]
-    EngDB[(MySQL<br/>engagement_service_db)]
-    NotifDB[(MySQL<br/>notification_service_db)]
-    FeedDB[(MySQL<br/>feed_service_db)]
-    Redis[(Redis Cache)]
-    RabbitMQ{{RabbitMQ<br/>social.events exchange}}
+    subgraph Core["Spring Cloud Infrastructure"]
+        GW["API Gateway (:8080)<br/>JWT Auth + Rate Limiting + CORS"]
+        Eureka["Discovery Server (:8761)<br/>Netflix Eureka"]
+    end
 
-    Client --> Gateway
-    Gateway --> Auth
-    Gateway --> User
-    Gateway --> Post
-    Gateway --> Engagement
-    Gateway --> Feed
+    subgraph Microservices["Domain Microservices"]
+        Auth["Auth Service (:8081)<br/>Register / Login / JWT"]
+        UserSvc["User Service (:8082)<br/>Profiles & Follows"]
+        Post["Post Service (:8083)<br/>Posts CRUD & Paging"]
+        Eng["Engagement Service (:8084)<br/>Likes & Comments"]
+        Notif["Notification Service (:8085)<br/>Alerts & History"]
+        Feed["Feed Service (:8086)<br/>Ranked Fan-out Feed"]
+    end
 
-    Auth -.registers.-> Discovery
-    User -.registers.-> Discovery
-    Post -.registers.-> Discovery
-    Engagement -.registers.-> Discovery
-    Notification -.registers.-> Discovery
-    Feed -.registers.-> Discovery
-    Gateway -.registers.-> Discovery
+    subgraph Data["Data & Messaging"]
+        MySQL[("MySQL 8.0<br/>6 Separate Schemas")]
+        MQ{{"RabbitMQ 3.13<br/>Topic Exchange: social.events"}}
+        Redis[("Redis 7<br/>First-Page Feed Cache")]
+    end
 
-    Auth --> AuthDB
-    User --> UserDB
-    Post --> PostDB
-    Engagement --> EngDB
-    Notification --> NotifDB
-    Feed --> FeedDB
+    User -->|HTTPS| Caddy
+    Caddy -->|app domain| FE
+    Caddy -->|api domain| GW
+
+    FE -->|REST + Bearer JWT| GW
+    GW --> Auth
+    GW --> UserSvc
+    GW --> Post
+    GW --> Eng
+    GW --> Notif
+    GW --> Feed
+
+    GW -.discovers.-> Eureka
+    Auth -.registers.-> Eureka
+    UserSvc -.registers.-> Eureka
+    Post -.registers.-> Eureka
+    Eng -.registers.-> Eureka
+    Notif -.registers.-> Eureka
+    Feed -.registers.-> Eureka
+
+    Auth --> MySQL
+    UserSvc --> MySQL
+    Post --> MySQL
+    Eng --> MySQL
+    Notif --> MySQL
+    Feed --> MySQL
     Feed --> Redis
 
-    Engagement -.REST call.-> Post
-    Feed -.REST call.-> User
+    Eng -.sync REST: verify post.-> Post
+    Feed -.sync REST: followers / posts.-> UserSvc
+    Feed -.sync REST: backfill posts.-> Post
 
-    Post -- post.created --> RabbitMQ
-    Engagement -- post.liked / comment.added --> RabbitMQ
-    User -- user.followed --> RabbitMQ
+    Post -- "post.created" --> MQ
+    Eng -- "post.liked / comment.added" --> MQ
+    UserSvc -- "user.followed / user.unfollowed" --> MQ
 
-    RabbitMQ -- post.liked / comment.added / user.followed --> Notification
-    RabbitMQ -- post.created / post.liked / comment.added --> Feed
+    MQ -- "post.liked / comment.added / user.followed" --> Notif
+    MQ -- "post.created / post.liked / comment.added<br/>user.followed / user.unfollowed" --> Feed
 ```
 
-**How to read this:** every box is a separately running Spring Boot
-application with its own database. Solid arrows are direct calls (REST or
-DB access). Dotted arrows are service registration with Eureka. The
-diamond is the RabbitMQ message broker — services publish to it without
-knowing who's listening, and consumers subscribe only to the event types
-they care about.
-
 ---
 
-## Tech Stack
+## How the Workflows Work
 
-| Category | Technology |
-|---|---|
-| Language | Java 17 |
-| Framework | Spring Boot 3.2.x |
-| Build tool | Maven |
-| Service discovery | Spring Cloud Netflix Eureka |
-| API Gateway | Spring Cloud Gateway (reactive) |
-| Inter-service calls | Spring Cloud LoadBalancer (`@LoadBalanced RestTemplate`) |
-| Database | MySQL 8 (one schema per service) |
-| ORM | Spring Data JPA / Hibernate |
-| Caching | Redis + Spring Data Redis |
-| Messaging | RabbitMQ + Spring AMQP (topic exchange) |
-| Authentication | JWT (JJWT library) + Spring Security (BCrypt hashing) |
-| Rate limiting | Bucket4j (token bucket algorithm) |
-| Validation | Jakarta Bean Validation |
-| Containerization | Docker + Docker Compose |
+### 1. Request Entry & Security (Every API Call)
+1. The browser calls the **API Gateway** with `Authorization: Bearer <token>`.
+2. `JwtAuthenticationFilter` **removes any fake `X-User-Id` header** sent by the client.
+3. For protected routes, it validates the JWT **once**, extracts `userId`, and attaches a trusted `X-User-Id` header.
+4. `RateLimitingFilter` checks Bucket4j limits (`120 req/min` for logged-in users, `30 req/min` for anonymous IPs).
+5. The Gateway routes the request to the right microservice via Eureka.
 
----
-
-## Services
-
-| Service | Port | Responsibility | Database |
-|---|---|---|---|
-| Discovery Server | 8761 | Service registry (Eureka) | — |
-| API Gateway | 8080 | Single entry point, JWT validation, rate limiting, routing | — |
-| Auth Service | 8081 | Registration, login, JWT issuing | `auth_service_db` |
-| User Service | 8082 | Profiles, follow/unfollow | `user_service_db` |
-| Post Service | 8083 | Post creation and retrieval | `post_service_db` |
-| Engagement Service | 8084 | Likes, comments | `engagement_service_db` |
-| Notification Service | 8085 | Event-driven notifications | `notification_service_db` |
-| Feed Service | 8086 | Personalized ranked feed, fan-out, caching | `feed_service_db` + Redis |
-
-Every service registers itself with Eureka on startup and is reachable
-through the API Gateway at `http://localhost:8080/<service-name>/**`.
-
----
-
-## Event-Driven Flow
+### 2. Follow Backfill & Unfollow Cleanup
+When you follow someone, their recent posts immediately appear in your feed. When you unfollow, their posts are cleaned out.
 
 ```mermaid
 sequenceDiagram
-    participant U as User (via Gateway)
+    participant C as React Frontend
+    participant GW as API Gateway
+    participant U as User Service
+    participant MQ as RabbitMQ
+    participant F as Feed Service
+    participant P as Post Service
+    participant R as Redis
+    participant N as Notification Service
+
+    C->>GW: POST /user-service/api/follows?followeeId=5
+    GW->>U: Forward with trusted X-User-Id
+    U->>U: Verify target exists & save follow
+    U->>MQ: Publish user.followed
+    MQ-->>N: Create "You have a new follower" notification
+    MQ-->>F: Deliver to feed.user-followed.queue
+    F->>P: GET /api/posts/by-author/5?page=0&size=20
+    P-->>F: Return recent posts
+    F->>F: Insert missing posts into feed_entries
+    F->>R: Delete cached feed:<followerId>:first
+```
+
+### 3. Creating a Post & Fan-Out-on-Write
+When someone publishes a post, it is written once to `post_service_db`, and then **fanned out asynchronously** into the feed of the **author + all their followers**.
+
+### 4. Liking / Commenting & Feed Ranking
+```mermaid
+sequenceDiagram
+    participant C as React Frontend
     participant E as Engagement Service
     participant P as Post Service
     participant MQ as RabbitMQ
     participant N as Notification Service
     participant F as Feed Service
+    participant R as Redis
 
-    U->>E: POST /api/likes?postId=1&userId=2
-    E->>P: GET /api/posts/1 (who's the author?)
-    P-->>E: authorId = 1
-    E->>E: Save like to DB
-    E->>MQ: publish PostLikedEvent (routing key: post.liked)
-    MQ-->>N: deliver to notification.post-liked.queue
-    N->>N: Create notification for author (userId=1)
-    MQ-->>F: deliver to feed.post-liked.queue
-    F->>F: Bump score for all feed_entries with this postId
+    C->>E: POST /api/likes?postId=10
+    E->>P: GET /api/posts/10 (validate BEFORE saving)
+    P-->>E: authorId = 5
+    E->>E: Save like to MySQL
+    E->>MQ: Publish post.liked
+    MQ-->>N: Notify author (skips self-likes)
+    MQ-->>F: Bulk bump score (+5 like / +8 comment)
+    F->>R: Invalidate affected users' first-page cache
 ```
-
-This illustrates the two communication styles used throughout the
-project: a **synchronous REST call** (Engagement → Post, because the
-author id is needed immediately) and **asynchronous events** (Engagement
-→ RabbitMQ → Notification + Feed, because neither needs to block the
-original request).
-
-### Full event map
-
-| Event | Published by | Consumed by | Purpose |
-|---|---|---|---|
-| `PostCreatedEvent` | Post Service | Feed Service | Fan out post into followers' feeds |
-| `PostLikedEvent` | Engagement Service | Notification Service, Feed Service | Notify author; bump feed score |
-| `CommentAddedEvent` | Engagement Service | Notification Service, Feed Service | Notify author; bump feed score |
-| `UserFollowedEvent` | User Service | Notification Service | Notify the followed user |
-
-All events flow through one topic exchange, `social.events`. Each
-consumer declares its own dedicated queue bound to only the routing keys
-it cares about — producers never know who (if anyone) is listening.
 
 ---
 
-## Database Design
+## Services Breakdown
 
-Each service owns its own MySQL schema. There are **no foreign keys
-across services** — cross-service references (e.g., `authorId`,
-`ownerUserId`) are plain numeric ids trusted to be correct because the
-originating service (usually Auth Service) issued them. Consistency
-across services is maintained at the application layer via JWTs (proving
-identity) and RabbitMQ events (propagating changes), not database
-constraints.
+| Service | Port | Responsibility | Database Schema |
+|---|---:|---|---|
+| **Discovery Server** | `8761` | Eureka service registry | — |
+| **API Gateway** | `8080` | Routing, CORS, JWT check, `X-User-Id` injection, Bucket4j rate limiting | — |
+| **Auth Service** | `8081` | Registration, login, BCrypt password hashing, JWT issuing | `auth_service_db` |
+| **User Service** | `8082` | Profiles, follow/unfollow graph, follower lookups | `user_service_db` |
+| **Post Service** | `8083` | Post creation, retrieval, paginated posts by author | `post_service_db` |
+| **Engagement Service** | `8084` | Likes, unlikes, like counts, paginated comments | `engagement_service_db` |
+| **Notification Service** | `8085` | Event-driven notifications (follow, like, comment) | `notification_service_db` |
+| **Feed Service** | `8086` | Fan-out-on-write, follow backfill, score ranking, cursor pagination, Redis cache | `feed_service_db` + Redis |
+| **Frontend** | `5173` (dev) / `80` (prod) | React 19 + TypeScript + Tailwind v4 editorial UI | — |
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+|---|---|
+| **Backend** | Java 17, Spring Boot `4.1.0`, Spring Cloud `2025.1.2`, Maven |
+| **Gateway & Discovery** | Spring Cloud Gateway (WebFlux `5.0.2`), Netflix Eureka, Bucket4j |
+| **Security** | JJWT `0.12.5` (HMAC-SHA), Spring Security (BCrypt), `X-User-Id` ownership enforcement |
+| **Data & Messaging** | MySQL 8.0 (database-per-service), Spring Data JPA/Hibernate, RabbitMQ 3.13, Redis 7 |
+| **Frontend** | React 19, TypeScript, Vite 6, Tailwind CSS v4, TanStack Query, Axios, React Router |
+| **Testing** | JUnit 5, Mockito, Spring Boot Test (`@SpringBootTest`), live E2E smoke tests |
+| **Deployment** | Docker (multi-stage builds), Docker Compose, Nginx, Caddy 2 (auto HTTPS), Azure VM (Ubuntu 24.04) |
+
+---
+
+## Security & Reliability Highlights
+
+- **No identity spoofing:** The Gateway strips any incoming `X-User-Id` header on *all* requests (including login/register and CORS preflight) and sets it only after validating the JWT signature once.
+- **Ownership checks (`403 Forbidden`):** Every downstream service enforces `X-User-Id` — users cannot post, like, comment, follow, or read feeds/notifications as someone else.
+- **No orphan engagement rows:** `engagement-service` calls `post-service` *before* saving a like or comment, returning `404` or `503` cleanly if the post doesn't exist or the service is unavailable.
+- **Working typed Redis cache:** `feed-service` uses a typed `Jackson2JsonRedisSerializer<FeedPageResponse>` with ISO dates so cache hits deserialize reliably (no `ClassCastException` fallbacks).
+- **Safe cursor pagination:** `CursorUtil` uses URL-safe Base64 without padding, keeps `Long` IDs exact, and returns `400 Bad Request` for malformed cursors.
+- **Configurable rate limiting:** Defaults to `120 req/min` (authenticated) and `30 req/min` (anonymous IP), with TTL bucket eviction, `X-RateLimit-Remaining`, and `Retry-After` headers.
+- **Clean env configuration:** All secrets, database credentials, CORS origins, and rate limits are configured through environment variables (see `.env.example`).
+
+---
+
+## Journey: From Scratch to Production
 
 ```mermaid
-erDiagram
-    USERS_AUTH ||--o{ PROFILES : "referenced by authUserId"
-    PROFILES ||--o{ FOLLOWS : "referenced by followerId/followeeId"
-    USERS_AUTH ||--o{ POSTS : "referenced by authorId"
-    POSTS ||--o{ LIKES : "referenced by postId"
-    POSTS ||--o{ COMMENTS : "referenced by postId"
-    POSTS ||--o{ FEED_ENTRIES : "referenced by postId"
-    USERS_AUTH ||--o{ NOTIFICATIONS : "referenced by recipientId"
+flowchart LR
+    A["1. Core Microservices<br/>8 Spring Boot services<br/>MySQL + RabbitMQ + Redis"]
+    B["2. Hardening & Bug Fixes<br/>Spring Boot 4.1 alignment<br/>X-User-Id security, CORS<br/>Redis & Cursor fixes"]
+    C["3. Automated Testing<br/>77 JUnit 5 + Mockito tests<br/>8/8 SpringBootTest checks<br/>27/27 live E2E tests"]
+    D["4. Frontend Build<br/>React 19 + TS + Tailwind<br/>Swiss editorial redesign"]
+    E["5. Feed Sync Fixes<br/>Follow backfill, unfollow cleanup<br/>Self-posts + cache invalidation"]
+    F["6. Production Deploy<br/>8 Dockerfiles + Compose<br/>Caddy auto-HTTPS on Azure VM"]
 
-    USERS_AUTH {
-        bigint id PK
-        varchar email
-        varchar password_hash
-    }
-    PROFILES {
-        bigint id PK
-        bigint auth_user_id "logical FK, no DB constraint"
-        varchar username
-        varchar bio
-    }
-    FOLLOWS {
-        bigint follower_id PK
-        bigint followee_id PK
-    }
-    POSTS {
-        bigint id PK
-        bigint author_id "logical FK, no DB constraint"
-        varchar content
-    }
-    LIKES {
-        bigint post_id PK
-        bigint user_id PK
-    }
-    COMMENTS {
-        bigint id PK
-        bigint post_id "logical FK"
-        bigint user_id "logical FK"
-    }
-    FEED_ENTRIES {
-        bigint id PK
-        bigint owner_user_id
-        bigint post_id "logical FK"
-        double score
-    }
-    NOTIFICATIONS {
-        bigint id PK
-        bigint recipient_id "logical FK"
-        bigint actor_id "logical FK"
-        varchar type
-    }
+    A --> B --> C --> D --> E --> F
 ```
 
-Dashed relationships in the diagram above are **logical only** — every
-"FK" here is a plain column, not a database-enforced foreign key, since
-each entity lives in a physically separate MySQL schema.
+1. **Built the 8 microservices** with separate MySQL schemas, Eureka discovery, API Gateway routing, and RabbitMQ topic exchange (`social.events`).
+2. **Fixed bugs & security gaps** — flattened nested `api-gateway/` and `discovery-server/` folders, aligned all services to Spring Boot `4.1.0`, added CORS, enforced `X-User-Id`, fixed `RedisConfig` typing and `CursorUtil`, fixed `engagement-service` validation order, and parameterized `.env` configs.
+3. **Added unit & end-to-end tests** — wrote JUnit 5 + Mockito unit tests across all 7 app services, verified all 8 `@SpringBootTest` contexts against live Docker containers, and ran a 27-point live E2E test suite through the API Gateway.
+4. **Built & redesigned the React frontend** — warm off-white Swiss/editorial design (`#F6F6F4` canvas, crisp `1px` borders, `#0F0F0F` rectangular buttons, `#B8431F` accents, slash-separated navigation, and split-screen auth page).
+5. **Polished feed behavior & rate limits** — raised Gateway limits to `120/min` (auth) & `30/min` (anon), added `user.followed` post backfill, `user.unfollowed` cleanup, author self-post fan-out, and React Query cache invalidation.
+6. **Containerized & deployed to Azure** — created multi-stage `Dockerfile`s for all 8 backend services + Nginx frontend, `docker-compose.prod.yml` with healthchecks, and a `Caddyfile` for free automatic HTTPS on an Ubuntu 24.04 Azure VM.
 
 ---
 
-## Getting Started
+## Project Structure
 
-### Prerequisites
-- Java 17 (JDK)
-- Maven
-- Docker Desktop
-
-### 1. Start infrastructure
-```bash
-docker-compose up -d
-```
-This starts MySQL (with all 6 service databases pre-created), RabbitMQ,
-and Redis.
-
-### 2. Start services, in this order
-Service discovery must come up first; everything else depends on it.
-```bash
-# Terminal 1
-cd discovery-server && mvn spring-boot:run
-
-# Terminal 2 (wait for discovery-server to fully start first)
-cd api-gateway && mvn spring-boot:run
-
-# Terminals 3-8
-cd auth-service && mvn spring-boot:run
-cd user-service && mvn spring-boot:run
-cd post-service && mvn spring-boot:run
-cd engagement-service && mvn spring-boot:run
-cd notification-service && mvn spring-boot:run
-cd feed-service && mvn spring-boot:run
-```
-
-### 3. Verify
-- Eureka dashboard: `http://localhost:8761` — all 7 application services
-  should appear registered within ~30 seconds
-- RabbitMQ management UI: `http://localhost:15672` (guest/guest)
-- Gateway health: `http://localhost:8080/actuator/health`
-
-### 4. Try it end-to-end
-```bash
-# Register
-curl -X POST http://localhost:8080/auth-service/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"email":"demo@example.com","password":"password123"}'
-
-# Log in (copy the accessToken from the response)
-curl -X POST http://localhost:8080/auth-service/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"demo@example.com","password":"password123"}'
-
-# Use the token for any authenticated request
-curl http://localhost:8080/user-service/api/profiles/testuser \
-  -H "Authorization: Bearer <paste token here>"
+```text
+social-media-backend/
+├── .env.example                 # Environment variable template
+├── .dockerignore
+├── Caddyfile                    # Automatic HTTPS reverse proxy rules
+├── docker-compose.yml           # Local infrastructure (MySQL, RabbitMQ, Redis)
+├── docker-compose.prod.yml      # Full production stack (all 13 containers)
+├── mysql-init/
+│   └── 01-init-databases.sql    # Creates all 6 MySQL schemas
+├── discovery-server/            # Eureka registry (+ Dockerfile)
+├── api-gateway/                 # Gateway, JWT filter, rate limiter, CORS (+ Dockerfile)
+├── auth-service/                # Register, login, JWT issuing (+ Dockerfile)
+├── user-service/                # Profiles, follows, follow/unfollow events (+ Dockerfile)
+├── post-service/                # Posts CRUD & post.created events (+ Dockerfile)
+├── engagement-service/          # Likes, comments, engagement events (+ Dockerfile)
+├── notification-service/        # RabbitMQ consumer & notifications API (+ Dockerfile)
+├── feed-service/                # Fan-out, backfill, scoring, Redis cache (+ Dockerfile)
+└── frontend/                    # React 19 + TS + Tailwind v4 (+ Dockerfile, nginx.conf)
 ```
 
 ---
 
 ## API Reference
 
-### Auth Service (`/auth-service`)
-| Method | Path | Auth required | Description |
+All requests go through the API Gateway (`http://localhost:8080` locally or `https://api.20-244-23-105.sslip.io` in production). Every route except `/auth-service/api/auth/**` requires `Authorization: Bearer <token>`.
+
+| Service | Method | Path | Notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | No | Create account, returns JWT |
-| POST | `/api/auth/login` | No | Returns JWT |
-
-### User Service (`/user-service`)
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/profiles` | Create profile |
-| GET | `/api/profiles/{username}` | Get profile + follower/following counts |
-| POST | `/api/follows?followerId=&followeeId=` | Follow a user |
-| DELETE | `/api/follows?followerId=&followeeId=` | Unfollow |
-| GET | `/api/follows/followers/{userId}` | List follower ids |
-
-### Post Service (`/post-service`)
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/posts` | Create a post |
-| GET | `/api/posts/{id}` | Get one post |
-| GET | `/api/posts/by-author/{authorId}?page=&size=` | Paginated posts by author |
-
-### Engagement Service (`/engagement-service`)
-| Method | Path | Description |
-|---|---|---|
-| POST | `/api/likes?postId=&userId=` | Like a post |
-| DELETE | `/api/likes?postId=&userId=` | Unlike |
-| GET | `/api/likes/count/{postId}` | Like count |
-| POST | `/api/comments` | Add a comment |
-| GET | `/api/comments/by-post/{postId}?page=&size=` | Paginated comments |
-
-### Notification Service (`/notification-service`)
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/notifications/{recipientId}?page=&size=` | Paginated notifications |
-
-### Feed Service (`/feed-service`)
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/feed/{userId}?cursor=` | Cursor-paginated personalized feed |
-
-All endpoints except `/auth-service/api/auth/**` require an
-`Authorization: Bearer <token>` header when called through the Gateway.
+| **Auth** | `POST` | `/auth-service/api/auth/register` | Public — creates account, returns JWT |
+| **Auth** | `POST` | `/auth-service/api/auth/login` | Public — returns JWT |
+| **User** | `POST` | `/user-service/api/profiles` | Creates profile for logged-in user |
+| **User** | `GET` | `/user-service/api/profiles/me` | Gets logged-in user's profile |
+| **User** | `GET` | `/user-service/api/profiles/{username}` | Profile + follower/following counts |
+| **User** | `GET` | `/user-service/api/profiles/by-auth-user/{authUserId}` | Profile lookup by auth ID |
+| **User** | `POST` | `/user-service/api/follows?followeeId=` | Follow user (triggers backfill + notification) |
+| **User** | `DELETE` | `/user-service/api/follows?followeeId=` | Unfollow user (cleans feed) |
+| **User** | `GET` | `/user-service/api/follows/followers/{userId}` | List follower IDs |
+| **Post** | `POST` | `/post-service/api/posts` | Create post (triggers fan-out) |
+| **Post** | `GET` | `/post-service/api/posts/{id}` | Get single post |
+| **Post** | `GET` | `/post-service/api/posts/by-author/{authorId}?page=&size=` | Paginated posts (`size` capped at 50) |
+| **Engagement** | `POST` | `/engagement-service/api/likes?postId=` | Like post (verifies post exists first) |
+| **Engagement** | `DELETE` | `/engagement-service/api/likes?postId=` | Unlike post |
+| **Engagement** | `GET` | `/engagement-service/api/likes/count/{postId}` | Like count |
+| **Engagement** | `POST` | `/engagement-service/api/comments` | Add comment (verifies post exists first) |
+| **Engagement** | `GET` | `/engagement-service/api/comments/by-post/{postId}?page=&size=` | Paginated comments |
+| **Notification** | `GET` | `/notification-service/api/notifications/{recipientId}?page=&size=` | Own notifications only (`403` otherwise) |
+| **Feed** | `GET` | `/feed-service/api/feed/{userId}?cursor=` | Own feed only, cursor-paginated + cached |
 
 ---
 
-## Project Structure
+## Testing
 
-```
-social-media-backend/
-├── docker-compose.yml
-├── mysql-init/
-│   └── 01-init-databases.sql
-├── discovery-server/
-├── api-gateway/
-│   └── src/main/java/.../
-│       ├── filter/
-│       │   ├── JwtAuthenticationFilter.java
-│       │   └── RateLimitingFilter.java
-│       └── security/JwtUtil.java
-├── auth-service/
-│   └── src/main/java/.../
-│       ├── entity/User.java
-│       ├── repository/UserRepository.java
-│       ├── security/JwtUtil.java
-│       ├── config/SecurityConfig.java
-│       ├── service/AuthService.java
-│       └── controller/AuthController.java
-├── user-service/
-│   └── src/main/java/.../
-│       ├── entity/{Profile,Follow}.java
-│       ├── repository/
-│       ├── service/{ProfileService,FollowService}.java
-│       └── controller/{ProfileController,FollowController}.java
-├── post-service/
-├── engagement-service/
-│   └── src/main/java/.../
-│       ├── dto/PostSummary.java   # for cross-service REST calls
-│       └── config/RestTemplateConfig.java
-├── notification-service/
-│   └── src/main/java/.../
-│       ├── event/                  # local copies of event classes
-│       └── listener/EventListener.java
-└── feed-service/
-    └── src/main/java/.../
-        ├── entity/FeedEntry.java
-        ├── service/{ScoringService,CursorUtil,FeedService}.java
-        ├── listener/{PostCreatedListener,EngagementListener}.java
-        └── config/{RabbitMQConfig,RedisConfig}.java
+Each backend service includes **JUnit 5 + Mockito** unit tests (77 unit tests total) covering JWT validation, header spoofing, rate limiting, ownership `403` checks, validation-before-save ordering, cursor precision, Redis serialization round-trips, follow backfill, and unfollow cleanup.
+
+Run unit tests inside any service:
+```powershell
+.\mvnw.cmd test -Dtest="!*ApplicationTests"
 ```
 
-Each service follows the same internal layering: `entity` (DB tables) →
-`repository` (data access) → `service` (business logic) → `controller`
-(HTTP layer), with `config`, `dto`, and `event`/`listener` packages as
-needed per service.
+---
+
+## Run Locally
+
+### Prerequisites
+- Java 17+
+- Node.js 20+ (tested with Node 22)
+- Docker Desktop
+
+### 1. Start MySQL, RabbitMQ, and Redis
+```powershell
+docker compose up -d
+```
+
+### 2. Start `discovery-server` first
+```powershell
+cd discovery-server
+.\mvnw.cmd spring-boot:run
+```
+
+### 3. Start the remaining 7 services (separate terminals)
+```powershell
+cd api-gateway          ; .\mvnw.cmd spring-boot:run
+cd auth-service         ; .\mvnw.cmd spring-boot:run
+cd user-service         ; .\mvnw.cmd spring-boot:run
+cd post-service         ; .\mvnw.cmd spring-boot:run
+cd engagement-service   ; .\mvnw.cmd spring-boot:run
+cd notification-service ; .\mvnw.cmd spring-boot:run
+cd feed-service         ; .\mvnw.cmd spring-boot:run
+```
+Verify all 7 services show `UP` at **http://localhost:8761**.
+
+### 4. Start the React frontend
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open **http://localhost:5173**!
 
 ---
 
-## Key Design Decisions & Trade-offs
+## Deployment on Azure (Docker Compose + Caddy)
 
-- **Fan-out-on-write for feeds** — when a post is created, a row is
-  inserted into every follower's personal feed table immediately, making
-  feed *reads* a single fast indexed query at the cost of heavier
-  *writes*. Chosen because feeds are read far more often than posts are
-  created.
-- **Cursor pagination over offset pagination** — the feed endpoint pages
-  using an opaque `(score, id)` cursor rather than `page=N`, which stays
-  fast at any depth and doesn't break when new items are inserted
-  mid-scroll (unlike `OFFSET`, which gets slower and can skip/duplicate
-  items as data changes).
-- **Redis caches only the first feed page**, with a 2-minute TTL and
-  proactive invalidation on new posts — balances freshness against read
-  speed for the page requested most often (every app open).
-- **Sync REST calls only when data is needed immediately** (e.g.,
-  Engagement Service asking Post Service who authored a post before
-  publishing an event); everything else is async via RabbitMQ, so one
-  slow/down service doesn't block another's response.
-- **One RabbitMQ queue per event type per consumer**, each bound to a
-  typed `@RabbitListener` parameter, rather than one shared queue with a
-  manual class-name mapping — avoids a real bug hit during development
-  (Spring AMQP's `__TypeId__` header referencing a producer's package that
-  doesn't exist on the consumer's classpath).
-- **JWT validation centralized at the API Gateway**, not duplicated in
-  every service — the Gateway verifies the token once and forwards a
-  trusted `X-User-Id` header downstream.
+This project is deployed on an **Ubuntu 24.04 Azure VM** (using **Azure for Students** credits — no credit card required) with free automatic HTTPS via **Caddy** and **sslip.io**.
 
----
+```bash
+# 1. Install Docker & Compose on Ubuntu
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
 
-## Known Limitations & Future Work
+# 2. Clone repo & configure environment secrets
+git clone https://github.com/Akshat-1508/social-media-backend.git
+cd social-media-backend
+cp .env.example .env
+nano .env   # Set APP_DOMAIN, API_DOMAIN, VITE_API_BASE_URL, CORS_ALLOWED_ORIGINS, JWT_SECRET, DB/MQ passwords
 
-- Individual services don't yet enforce that requests came through the
-  Gateway (i.e., they could still be called directly, bypassing JWT
-  checks, if their ports are reachable) — would add network-level
-  restrictions or service-to-service auth in a production deployment.
-- Rate limiting state is in-memory per Gateway instance — would move to
-  Redis-backed buckets to work correctly across multiple Gateway
-  instances.
-- No circuit breakers (e.g., Resilience4j) around synchronous
-  inter-service REST calls yet — a slow/down Post Service currently
-  blocks Engagement Service's like/comment endpoints.
-- `ddl-auto: update` is used for schema management — a production system
-  would use Flyway or Liquibase migrations instead.
-- No automated tests yet.
-- Frontend not yet built (planned).
+# 3. Build & launch all 13 containers
+sudo docker compose -f docker-compose.prod.yml up -d --build
+
+# 4. Check container health
+sudo docker compose -f docker-compose.prod.yml ps
+```
+
+To update the live deployment after pushing new commits:
+```bash
+cd social-media-backend
+git pull
+sudo docker compose -f docker-compose.prod.yml up -d --build
+```
+
+> **Reminder:** Because the Azure VM consumes credits while running, the owner may occasionally stop it from the Azure Portal to save costs — so if the live URL is unreachable, that shutdown is intentional.
 
 ---
 
 ## License
 
-This is a personal portfolio project, built for learning and
-demonstration purposes.
+Built as a full-stack distributed-systems portfolio project for learning and demonstration.
